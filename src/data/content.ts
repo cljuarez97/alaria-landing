@@ -523,6 +523,7 @@ export const booking = {
     verifyWrong: 'El código no coincide o ya venció. Revísalo o pide otro.',
     verifyFormat: 'Escribe los 6 dígitos del código.',
     verifySendFailed: 'No pudimos enviarte el código por WhatsApp. Escríbenos por WhatsApp y te ayudamos.',
+    verifyHuman: 'No pudimos comprobar que la solicitud la haces tú. Inténtalo de nuevo o escríbenos por WhatsApp.',
   },
   confirmation: {
     title: 'Recibimos tu solicitud',

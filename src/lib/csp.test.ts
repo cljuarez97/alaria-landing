@@ -71,3 +71,14 @@ describe('API de reservas en la CSP', () => {
     expect(buildPolicy([])).not.toContain('bichitech');
   });
 });
+
+describe('Turnstile en la CSP', () => {
+  const directive = (policy: string, name: string) => policy.split('; ').find((d) => d.startsWith(`${name} `));
+  it('admite el script y el iframe de Cloudflare solo si la web lo usa', () => {
+    const policy = buildPolicy([], null, [], true);
+    expect(directive(policy, 'script-src')).toContain('https://challenges.cloudflare.com');
+    expect(directive(policy, 'frame-src')).toBe('frame-src https://challenges.cloudflare.com');
+    expect(buildPolicy([])).not.toContain('challenges.cloudflare.com');
+    expect(directive(buildPolicy([]), 'frame-src')).toBe("frame-src 'none'");
+  });
+});

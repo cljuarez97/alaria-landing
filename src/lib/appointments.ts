@@ -18,7 +18,8 @@ export type RequestError =
   | 'offline'
   | 'verification_required'
   | 'invalid_code'
-  | 'send_failed';
+  | 'send_failed'
+  | 'captcha';
 export type RequestResult = { ok: true } | { ok: false; error: RequestError };
 
 export type AppointmentRequest = {
@@ -36,7 +37,7 @@ export type AppointmentRequest = {
 
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const KNOWN_ERRORS: RequestError[] = ['invalid', 'slot_taken', 'rate_limited', 'busy', 'verification_required', 'invalid_code', 'send_failed'];
+const KNOWN_ERRORS: RequestError[] = ['invalid', 'slot_taken', 'rate_limited', 'busy', 'verification_required', 'invalid_code', 'send_failed', 'captcha'];
 
 /**
  * Backend según el entorno del build: con `PUBLIC_BOOKING_API` y `PUBLIC_BOOKING_SERVICE` se usa
@@ -133,10 +134,18 @@ async function postJson(url: string, body: unknown, fetchImpl: typeof fetch): Pr
   }
 }
 
-/** Pide a Bichitech que envíe un código por WhatsApp al teléfono. */
-export async function requestCode(backend: Backend, phone: string, fetchImpl: typeof fetch = fetch): Promise<RequestResult> {
+/**
+ * Pide a Bichitech que envíe un código por WhatsApp al teléfono. `captcha`: token de Turnstile, si la web
+ * lo tiene activado (Bichitech lo exige cuando el servidor tiene su clave).
+ */
+export async function requestCode(
+  backend: Backend,
+  phone: string,
+  captcha: string | null = null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<RequestResult> {
   if (backend.kind !== 'bichitech') return { ok: false, error: 'server' };
-  const result = await postJson(`${backend.api}/verifications`, { phone }, fetchImpl);
+  const result = await postJson(`${backend.api}/verifications`, captcha ? { phone, captcha } : { phone }, fetchImpl);
   return result.ok ? { ok: true } : result;
 }
 

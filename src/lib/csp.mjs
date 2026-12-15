@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
 const EXECUTABLE_TYPE = /^(text\/javascript|application\/javascript|module)$/i;
 const CHARSET_META = '<meta charset="utf-8">';
+const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 
 /**
  * Hashes de los scripts inline ejecutables de un HTML. Los de datos (JSON-LD) no los bloquea la CSP.
@@ -42,22 +43,25 @@ export function analyticsOrigin(html) {
  * `style-src` lleva 'unsafe-inline': el sitio usa `style="--d:1"` y el ClientRouter inserta estilos.
  * `connect-src`: Apps Script responde desde script.google.com y redirige a script.googleusercontent.com.
  * `frame-ancestors` no se puede poner aquí: se ignora en <meta>.
+ * Con Turnstile (verificación del teléfono), `script-src` y `frame-src` admiten a Cloudflare.
  * @param {string[]} hashes
  * @param {string | null} [analytics] origen de la analítica
  * @param {string[]} [connect] orígenes extra a los que la página puede llamar (API de reservas)
+ * @param {boolean} [turnstile] si la página carga el desafío de Cloudflare Turnstile
  * @returns {string}
  */
-export function buildPolicy(hashes, analytics = null, connect = []) {
+export function buildPolicy(hashes, analytics = null, connect = [], turnstile = false) {
   const scripts = [...new Set(hashes)].sort();
   const extra = analytics ? [analytics] : [];
+  const challenge = turnstile ? [TURNSTILE_ORIGIN] : [];
   return [
     "default-src 'self'",
-    `script-src ${["'self'", ...scripts, ...extra].join(' ')}`,
+    `script-src ${["'self'", ...scripts, ...extra, ...challenge].join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
     `connect-src ${["'self'", 'https://script.google.com', 'https://script.googleusercontent.com', ...connect, ...extra].join(' ')}`,
-    "frame-src 'none'",
+    `frame-src ${turnstile ? TURNSTILE_ORIGIN : "'none'"}`,
     "manifest-src 'self'",
     "worker-src 'self'",
     "object-src 'none'",
@@ -78,10 +82,11 @@ export function injectPolicy(html, policy) {
 }
 
 /**
- * @param {{ connect?: string[] }} [options] `connect`: orígenes extra para connect-src
+ * @param {{ connect?: string[], turnstile?: boolean }} [options] `connect`: orígenes extra para connect-src;
+ *   `turnstile`: la web usa el desafío de Cloudflare
  * @returns {import('astro').AstroIntegration}
  */
-export function cspIntegration({ connect = [] } = {}) {
+export function cspIntegration({ connect = [], turnstile = false } = {}) {
   return {
     name: 'alaria-csp',
     hooks: {
@@ -91,7 +96,7 @@ export function cspIntegration({ connect = [] } = {}) {
         const files = entries.filter((f) => f.endsWith('.html')).map((f) => join(root, f));
         const pages = await Promise.all(files.map(async (file) => ({ file, html: await readFile(file, 'utf8') })));
         const analytics = pages.map(({ html }) => analyticsOrigin(html)).find(Boolean) ?? null;
-        const policy = buildPolicy(pages.flatMap(({ html }) => inlineScriptHashes(html)), analytics, connect);
+        const policy = buildPolicy(pages.flatMap(({ html }) => inlineScriptHashes(html)), analytics, connect, turnstile);
         await Promise.all(pages.map(({ file, html }) => writeFile(file, injectPolicy(html, policy))));
         logger.info(`política aplicada a ${pages.length} páginas`);
       },
